@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Team Pulsefire Platformer</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at top, #1a1a2e, #000);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      position: relative;
+    }
+    canvas {
+      display: block;
+      background: linear-gradient(to bottom, #0f2027, #203a43, #2c5364);
+      box-shadow: 0 0 40px #00f0ff99;
+      border-radius: 10px;
+    }
+    #restartBtn, #startBtn {
+      position: absolute;
+      top: 60%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 14px 28px;
+      font-size: 20px;
+      border: none;
+      background: linear-gradient(90deg, #ff512f, #dd2476);
+      color: white;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 6px 20px rgba(255, 87, 87, 0.3);
+      transition: all 0.3s ease;
+      z-index: 10;
+    }
+    #restartBtn:hover, #startBtn:hover {
+      transform: translate(-50%, -50%) scale(1.1);
+      background: linear-gradient(90deg, #dd2476, #ff512f);
+    }
+    #restartBtn { display: none; }
+    #startBtn { display: block; }
+
+    #welcomeDialog {
+      position: absolute;
+      top: 30%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #ffffffcc;
+      color: #333;
+      padding: 20px 40px;
+      border-radius: 10px;
+      font-size: 20px;
+      font-weight: bold;
+      box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+      z-index: 11;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="gameCanvas" width="1000" height="400"></canvas>
+  <div id="welcomeDialog">Welcome to Team Pulsefire!</div>
+  <button id="restartBtn">Retry</button>
+  <button id="startBtn">Start Game</button>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const restartBtn = document.getElementById("restartBtn");
+    const startBtn = document.getElementById("startBtn");
+    const welcomeDialog = document.getElementById("welcomeDialog");
+
+    let player, levelIndex = 0, timer, gameRunning = false, doubleJumpUsed, levels = [];
+    const keys = {};
+
+    document.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (e.code === "Space" && gameRunning) {
+        if (player.grounded) {
+          player.vy = player.jumpPower;
+          player.grounded = false;
+          doubleJumpUsed = false;
+        } else if (!doubleJumpUsed) {
+          player.vy = player.jumpPower;
+          doubleJumpUsed = true;
+        }
+      }
+    });
+
+    document.addEventListener("keyup", (e) => keys[e.code] = false);
+
+    function setupLevels() {
+      levels = [
+        { obstacles: [{x: 200, y: 340, w: 50, h: 60}, {x: 350, y: 340, w: 50, h: 60}], finish: {x: 400, y: 300, w: 20, h: 100}, time: 30 },
+        { obstacles: [{x: 250, y: 340, w: 50, h: 60}, {x: 400, y: 320, w: 50, h: 80}, {x: 550, y: 340, w: 50, h: 60}], finish: {x: 600, y: 300, w: 20, h: 100}, time: 40 },
+        { obstacles: [{x: 300, y: 360, w: 100, h: 40}, {x: 500, y: 340, w: 60, h: 60}], finish: {x: 750, y: 300, w: 20, h: 100}, time: 50 },
+        { obstacles: [{x: 300, y: 340, w: 50, h: 60}, {x: 500, y: 300, w: 60, h: 100}, {x: 700, y: 340, w: 50, h: 60}], finish: {x: 850, y: 300, w: 20, h: 100}, time: 60 },
+        { obstacles: [{x: 200, y: 340, w: 40, h: 60}, {x: 350, y: 310, w: 40, h: 90}, {x: 500, y: 340, w: 40, h: 60}, {x: 650, y: 310, w: 40, h: 90}, {x: 800, y: 340, w: 40, h: 60}], finish: {x: 950, y: 300, w: 20, h: 100}, time: 70 }
+      ];
+    }
+
+    function resetGame() {
+      player = {
+        x: 50, y: 0, width: 40, height: 60,
+        vx: 0, vy: 0,
+        speed: 4,
+        gravity: 0.6,
+        jumpPower: -12,
+        grounded: false
+      };
+      doubleJumpUsed = false;
+      gameRunning = true;
+      restartBtn.style.display = "none";
+      startBtn.style.display = "none";
+      clearInterval(timerInterval);
+      timer = levels[levelIndex].time;
+      timerInterval = setInterval(() => {
+        if (gameRunning) {
+          timer--;
+          if (timer <= 0) endGame("⏱ Time Out! Want to retry?");
+        }
+      }, 1000);
+    }
+
+    function update() {
+      if (!gameRunning) return;
+      if (keys["ArrowLeft"]) player.vx = -player.speed;
+      else if (keys["ArrowRight"]) player.vx = player.speed;
+      else player.vx = 0;
+
+      player.vy += player.gravity;
+      player.x += player.vx;
+      player.y += player.vy;
+
+      player.grounded = false;
+      if (player.y + player.height >= canvas.height) {
+        player.y = canvas.height - player.height;
+        player.vy = 0;
+        player.grounded = true;
+        doubleJumpUsed = false;
+      }
+
+      if (player.y > canvas.height) {
+        endGame("💥 Fell! Want to retry?");
+        return;
+      }
+
+      for (let obs of levels[levelIndex].obstacles) {
+        if (checkCollision(player, obs)) {
+          endGame("💥 Crashed! Want to retry?");
+          return;
+        }
+      }
+
+      if (checkCollision(player, levels[levelIndex].finish)) {
+        if (levelIndex < levels.length - 1) {
+          levelIndex++;
+          resetGame();
+        } else {
+          endGame("🏁 All Levels Clear!");
+        }
+      }
+
+      if (player.x < 0) player.x = 0;
+      if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+    }
+
+    function drawRect(obj, color) {
+      ctx.fillStyle = color;
+      ctx.fillRect(obj.x, obj.y, obj.w || obj.width, obj.h || obj.height);
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!gameRunning) return;
+
+      drawRect(player, "#00f0ff");
+      levels[levelIndex].obstacles.forEach(obs => drawRect(obs, "#ff4f4f"));
+      drawRect(levels[levelIndex].finish, "#00ff99");
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "18px 'Segoe UI'";
+      ctx.fillText(`Level: ${levelIndex + 1}`, 20, 30);
+      ctx.fillText("← → move | Space jump", 20, 60);
+      ctx.fillText("⏳ " + timer + "s", canvas.width - 100, 30);
+
+      ctx.font = "16px 'Segoe UI'";
+      ctx.fillText("Start", 40, canvas.height - 70);
+      const finish = levels[levelIndex].finish;
+      ctx.fillText("End", finish.x - 10, finish.y - 30);
+    }
+
+    function gameLoop() {
+      update();
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    function checkCollision(a, b) {
+      return (
+        a.x < b.x + b.w &&
+        a.x + a.width > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.height > b.y
+      );
+    }
+
+    function endGame(message) {
+      gameRunning = false;
+      clearInterval(timerInterval);
+      setTimeout(() => {
+        if (confirm(message)) {
+          levelIndex = 0;
+          resetGame();
+        } else {
+          restartBtn.style.display = "block";
+        }
+      }, 100);
+    }
+
+    startBtn.onclick = () => {
+      levelIndex = 0;
+      resetGame();
+    };
+
+    restartBtn.onclick = () => {
+      levelIndex = 0;
+      resetGame();
+    };
+
+    // Show intro dialog for 2 seconds
+    setTimeout(() => {
+      welcomeDialog.style.display = "none";
+    }, 2000);
+
+    let timerInterval;
+    setupLevels();
+    gameLoop();
+  </script>
+</body>
+</html>
